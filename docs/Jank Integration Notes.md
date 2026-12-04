@@ -40,6 +40,19 @@ plus `-I`, `-D` flags and `-l` for a prebuilt JUCE static/shared library.
    for stack objects are not yet automatic).
 6. **Toolchain mismatch.** JUCE's minimum compilers differ from jank's LLVM 22 requirement; ABI and libstdc++ alignment matter when loading the bridge.
 
+## JankGain plug-in findings
+
+- jank exposes a C embedding API (`jank/c_api.h`): `jank_init_dynamic_embedded`, `jank_eval_file_c`,
+  `jank_require_c`, `jank_var_intern_c`, `jank_deref`, `jank_call0` to `jank_call11`, plus boxing and
+  constructors. It has no doc comments, and no AOT or object-file entry point appears in it, so
+  shipping a plug-in without a JIT at load time is unresolved (open issue 4).
+- The processor keeps jank off the message-thread-unsafe paths it can: `dbToGain` runs only on the
+  message thread (via `AsyncUpdater`). `applyGain` and `peak` are called per channel per block from
+  the audio thread, which in the jank engine allocates and may trigger GC or JIT. A real plug-in would
+  AOT-compile those two functions to a plain C ABI and call them directly.
+- The `GainEngine` seam lets the same plug-in switch implementations, which is also how the C++ side is tested.
+- Pointer writes use `GainHelpers.h` because the syntax for assigning through a native pointer in jank is unconfirmed.
+
 ## Suggested next steps
 
 1. Verify the example against a real jank build and fix syntax.
