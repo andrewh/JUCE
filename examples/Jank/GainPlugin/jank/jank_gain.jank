@@ -1,0 +1,35 @@
+;; The gain algorithm of the JankGain plug-in, written in jank.
+;;
+;; UNTESTED against a real jank build. Pointer arithmetic goes through the tiny helpers in
+;; GainHelpers.h because jank's syntax for assigning through a native pointer is unconfirmed.
+
+(ns jank-gain)
+
+(cpp/raw "#include \"GainHelpers.h\"")
+
+(defn db->gain
+  "Maps decibels to linear gain. Anything at or below -100 dB is silence."
+  [db]
+  (if (> db -100.0)
+    (cpp/std.pow 10.0 (* db 0.05))
+    0.0))
+
+(defn apply-gain!
+  "Multiplies n samples in the native float buffer by a gain ramping linearly from g0 to g1."
+  [buf n g0 g1]
+  (let [p    (cpp/unbox cpp/float* buf)
+        step (if (pos? n) (/ (- g1 g0) n) 0.0)]
+    (loop [i 0, g g0]
+      (when (< i n)
+        (cpp/jankgain.scale_sample p i g)
+        (recur (inc i) (+ g step))))
+    nil))
+
+(defn peak
+  "Returns the peak absolute sample value of n samples in the native float buffer."
+  [buf n]
+  (let [p (cpp/unbox cpp/float* buf)]
+    (loop [i 0, m 0.0]
+      (if (< i n)
+        (recur (inc i) (max m (abs (cpp/jankgain.read_sample p i))))
+        m))))
